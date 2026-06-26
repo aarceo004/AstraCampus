@@ -1,0 +1,34 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+    --sw-bg: #f3f6fa;
+    --sw-surface: #ffffff;
+    --sw-border: rgba(15, 23, 42, 0.08);
+    --sw-muted: #64748b;
+    --sw-brand: #1d4f91;
+    --sw-brand-dark: #163d70;
+    --sw-shadow-sm: 0 4px 14px rgba(15, 23, 42, 0.04);
+    --sw-shadow-md: 0 10px 24px rgba(15, 23, 42, 0.06);
+}
+
+body {
+    background: var(--sw-bg);
+    color: #0f172a;
+}
+
+@layer components {
+    .sw-panel {
+        border: 1px solid var(--sw-border);
+        border-radius: 0.5rem;
+        background: var(--sw-surface);
+        box-shadow: var(--sw-shadow-sm);
+    }
+}
+
+@layer utilities {
+    .shadow-storewise {
+        box-shadow: var(--sw-shadow-sm);
+    }
+}
