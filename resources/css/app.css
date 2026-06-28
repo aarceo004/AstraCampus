@@ -18,6 +18,26 @@ body {
     color: #0f172a;
 }
 
+@media print {
+    @page {
+        size: letter;
+        margin: 0.45in;
+    }
+
+    html,
+    body {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+    }
+
+    .sw-panel {
+        border-color: #cbd5e1 !important;
+        box-shadow: none !important;
+    }
+}
+
 @layer components {
     .sw-panel {
         border: 1px solid var(--sw-border);

@@ -1,0 +1,87 @@
+AstraCampus Seed Guide
+======================
+
+Purpose
+-------
+This seed file gives the system ready-to-test demo data after migration.
+It is useful for checking login roles, dashboard metrics/graphs, students,
+admissions, enrollment, billing, attendance, grades, reports, and portal views.
+
+Main Seeder
+-----------
+database/seeders/DatabaseSeeder.php
+
+Demo Seeder
+-----------
+database/seeders/AstraCampusDemoSeeder.php
+
+What It Creates
+---------------
+- Test users for Admin, Registrar, Cashier, Faculty, Student, and Parent
+- Academic setup:
+  - Department
+  - Program
+  - School Year
+  - Terms
+  - Section
+  - Room
+  - Subjects
+  - Grading periods
+  - Fee types and fee schedules
+- Demo students with contact, address, guardian, and portal link
+- Demo applicants with different statuses
+- Demo enrollments and enrolled subjects
+- Demo billing records, billing items, and payments
+- Demo attendance session and attendance details
+- Demo grade sheet and grades
+- Basic app settings
+
+Default Test Accounts
+---------------------
+All accounts use this password:
+password
+
+Admin:
+admin@astracampus.test
+
+Registrar:
+registrar@astracampus.test
+
+Cashier:
+cashier@astracampus.test
+
+Faculty:
+faculty@astracampus.test
+
+Student Portal:
+student001@astracampus.test
+
+Parent Portal:
+parent001@astracampus.test
+
+Git Bash Commands
+-----------------
+Run seed only:
+php artisan db:seed
+
+Fresh database reset with seed:
+php artisan migrate:fresh --seed
+
+Expected Demo Counts
+--------------------
+After seeding, the demo database should include around:
+- 8 users
+- 3 students
+- 3 applicants
+- 2 enrollments
+- 2 billing records
+- 2 attendance details
+- 2 grade records
+
+Notes
+-----
+- The seeder uses updateOrCreate/updateOrInsert where practical, so it can be
+  safely rerun for the core demo records without duplicating most data.
+- Use migrate:fresh --seed only when it is okay to delete and recreate the
+  local database tables.
+- This seed data is for development/testing only, not production.

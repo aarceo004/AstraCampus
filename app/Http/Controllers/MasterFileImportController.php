@@ -2,9 +2,15 @@
 
 namespace App\Http\Controllers;
 
-use App\Models\Category;
-use App\Models\Product;
-use App\Services\ProductCostService;
+use App\Models\Guardian;
+use App\Models\ImportBatch;
+use App\Models\Program;
+use App\Models\Section;
+use App\Models\Student;
+use App\Models\StudentAddress;
+use App\Models\StudentContact;
+use App\Models\Subject;
+use App\Services\SettingsService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -17,14 +23,21 @@ class MasterFileImportController extends Controller
 {
     private const SESSION_KEY = 'master_file_import_preview';
 
-    public function index(Request $request): Response
+    public function index(Request $request, SettingsService $settingsService): Response
     {
         $preview = $request->session()->get(self::SESSION_KEY);
 
+        $batches = ImportBatch::query()
+            ->with('creator:id,name')
+            ->latest()
+            ->paginate($settingsService->rowsPerPage())
+            ->withQueryString();
+
         return Inertia::render('Imports/Index', [
             'profiles' => $this->profiles(),
-            'selectedProfile' => $preview['profile'] ?? 'products',
+            'selectedProfile' => $preview['profile'] ?? 'students',
             'preview' => $preview,
+            'batches' => $batches,
         ]);
     }
 
@@ -62,14 +75,26 @@ class MasterFileImportController extends Controller
         $preview = $this->buildPreview($profile, $data['profile'], $request);
         $request->session()->put(self::SESSION_KEY, $preview);
 
+        ImportBatch::create([
+            'profile' => $data['profile'],
+            'filename' => $preview['filename'],
+            'total_rows' => $preview['summary']['total'],
+            'valid_rows' => $preview['summary']['valid'],
+            'invalid_rows' => $preview['summary']['invalid'],
+            'status' => $preview['summary']['invalid'] > 0 ? 'Has Errors' : 'Previewed',
+            'summary' => $preview['summary'],
+            'created_by' => $request->user()->id,
+        ]);
+
         return Inertia::render('Imports/Index', [
             'profiles' => $this->profiles(),
             'selectedProfile' => $data['profile'],
             'preview' => $preview,
+            'batches' => ImportBatch::query()->with('creator:id,name')->latest()->paginate(10),
         ]);
     }
 
-    public function apply(Request $request, ProductCostService $productCostService): RedirectResponse
+    public function apply(Request $request): RedirectResponse
     {
         $data = $request->validate([
             'profile' => ['required', 'string'],
@@ -85,10 +110,21 @@ class MasterFileImportController extends Controller
             return back()->withErrors(['import' => 'Fix all row errors before applying the import.']);
         }
 
-        DB::transaction(function () use ($preview, $request, $productCostService) {
+        DB::transaction(function () use ($preview, $request) {
             foreach ($preview['rows'] as $row) {
-                $this->applyRow($preview['profile'], $row['data'], $request->user()->id, $productCostService);
+                $this->applyRow($preview['profile'], $row['data'], $request->user()->id);
             }
+
+            ImportBatch::create([
+                'profile' => $preview['profile'],
+                'filename' => $preview['filename'],
+                'total_rows' => $preview['summary']['total'],
+                'valid_rows' => $preview['summary']['valid'],
+                'invalid_rows' => $preview['summary']['invalid'],
+                'status' => 'Imported',
+                'summary' => $preview['summary'],
+                'created_by' => $request->user()->id,
+            ]);
         });
 
         $request->session()->forget(self::SESSION_KEY);
@@ -202,164 +238,258 @@ class MasterFileImportController extends Controller
         $errors = [];
 
         return match ($profile) {
-            'categories' => $this->validateCategoryRow($data, $seenKeys, $errors),
-            'products' => $this->validateProductRow($data, $seenKeys, $errors),
-            'product-costs' => $this->validateProductCostRow($data, $errors),
+            'students' => $this->validateStudentRow($data, $seenKeys, $errors),
+            'subjects' => $this->validateSubjectRow($data, $seenKeys, $errors),
+            'sections' => $this->validateSectionRow($data, $seenKeys, $errors),
             default => ['Invalid import profile.'],
         };
     }
 
-    private function validateCategoryRow(array $data, array &$seenKeys, array $errors): array
+    private function validateStudentRow(array $data, array &$seenKeys, array $errors): array
     {
-        $code = strtoupper($data['category_code'] ?? '');
+        $studentNo = strtoupper($data['student_no'] ?? '');
+
+        if ($studentNo === '') {
+            $errors[] = 'student_no is required.';
+        } elseif (isset($seenKeys[$studentNo])) {
+            $errors[] = 'Duplicate student_no in file.';
+        } elseif (Student::where('student_no', $studentNo)->exists()) {
+            $errors[] = 'student_no already exists.';
+        }
+
+        $seenKeys[$studentNo] = true;
+
+        foreach (['first_name', 'last_name', 'birth_date', 'sex'] as $field) {
+            if (($data[$field] ?? '') === '') {
+                $errors[] = "{$field} is required.";
+            }
+        }
+
+        if (($data['birth_date'] ?? '') !== '' && ! strtotime($data['birth_date'])) {
+            $errors[] = 'birth_date must be a valid date.';
+        }
+
+        if (! in_array($this->normalizeSex($data['sex'] ?? ''), ['Male', 'Female'], true)) {
+            $errors[] = 'sex must be Male or Female.';
+        }
+
+        if (! $this->normalizeStudentType($data['student_type'] ?? '')) {
+            $errors[] = 'student_type must be New, Transferee, Continuing, or Returnee.';
+        }
+
+        if (! $this->normalizeStudentStatus($data['status'] ?? '')) {
+            $errors[] = 'status must be Active, Inactive, Dropped, Transferred, or Graduated.';
+        }
+
+        return $errors;
+    }
+
+    private function validateSubjectRow(array $data, array &$seenKeys, array $errors): array
+    {
+        $code = strtoupper($data['subject_code'] ?? '');
 
         if ($code === '') {
-            $errors[] = 'category_code is required.';
+            $errors[] = 'subject_code is required.';
         } elseif (isset($seenKeys[$code])) {
-            $errors[] = 'Duplicate category_code in file.';
+            $errors[] = 'Duplicate subject_code in file.';
+        } elseif (Subject::where('subject_code', $code)->exists()) {
+            $errors[] = 'subject_code already exists.';
         }
 
         $seenKeys[$code] = true;
 
-        if (($data['category_name'] ?? '') === '') {
-            $errors[] = 'category_name is required.';
+        if (($data['subject_name'] ?? '') === '') {
+            $errors[] = 'subject_name is required.';
         }
 
-        if (! $this->normalizeStatus($data['status'] ?? '', Category::STATUS_ACTIVE)) {
+        if (! is_numeric($data['units'] ?? null) || (float) $data['units'] < 0) {
+            $errors[] = 'units must be zero or greater.';
+        }
+
+        if (! $this->normalizeStatus($data['status'] ?? '')) {
             $errors[] = 'status must be Active or Inactive.';
         }
 
         return $errors;
     }
 
-    private function validateProductRow(array $data, array &$seenKeys, array $errors): array
+    private function validateSectionRow(array $data, array &$seenKeys, array $errors): array
     {
-        $code = strtoupper($data['product_code'] ?? '');
+        $code = strtoupper($data['section_code'] ?? '');
 
         if ($code === '') {
-            $errors[] = 'product_code is required.';
+            $errors[] = 'section_code is required.';
         } elseif (isset($seenKeys[$code])) {
-            $errors[] = 'Duplicate product_code in file.';
+            $errors[] = 'Duplicate section_code in file.';
+        } elseif (Section::where('section_code', $code)->exists()) {
+            $errors[] = 'section_code already exists.';
         }
 
         $seenKeys[$code] = true;
 
-        if (($data['product_name'] ?? '') === '') {
-            $errors[] = 'product_name is required.';
+        if (($data['section_name'] ?? '') === '') {
+            $errors[] = 'section_name is required.';
         }
 
-        if (! Category::where('category_code', $data['category_code'] ?? '')->exists()) {
-            $errors[] = 'category_code does not exist.';
+        if (! Program::where('program_code', $data['program_code'] ?? '')->exists()) {
+            $errors[] = 'program_code does not exist.';
         }
 
-        if (($data['uom'] ?? '') === '') {
-            $errors[] = 'uom is required.';
+        if (($data['capacity'] ?? '') !== '' && (! is_numeric($data['capacity']) || (int) $data['capacity'] < 0)) {
+            $errors[] = 'capacity must be zero or greater.';
         }
 
-        if (! is_numeric($data['selling_price'] ?? null) || (float) $data['selling_price'] < 0) {
-            $errors[] = 'selling_price must be zero or greater.';
-        }
-
-        if (($data['current_cost'] ?? '') !== '' && (! is_numeric($data['current_cost']) || (float) $data['current_cost'] < 0)) {
-            $errors[] = 'current_cost must be zero or greater.';
-        }
-
-        if (! $this->normalizeStatus($data['status'] ?? '', Product::STATUS_ACTIVE)) {
+        if (! $this->normalizeStatus($data['status'] ?? '')) {
             $errors[] = 'status must be Active or Inactive.';
         }
 
         return $errors;
     }
 
-    private function validateProductCostRow(array $data, array $errors): array
-    {
-        if (! Product::where('product_code', $data['product_code'] ?? '')->exists()) {
-            $errors[] = 'product_code does not exist.';
-        }
-
-        if (! is_numeric($data['cost'] ?? null) || (float) $data['cost'] <= 0) {
-            $errors[] = 'cost must be greater than zero.';
-        }
-
-        if (($data['effective_date'] ?? '') === '' || ! strtotime($data['effective_date'])) {
-            $errors[] = 'effective_date is required and must be a valid date.';
-        }
-
-        return $errors;
-    }
-
-    private function applyRow(string $profile, array $data, int $userId, ProductCostService $productCostService): void
+    private function applyRow(string $profile, array $data, int $userId): void
     {
         match ($profile) {
-            'categories' => $this->applyCategory($data, $userId),
-            'products' => $this->applyProduct($data, $userId),
-            'product-costs' => $this->applyProductCost($data, $userId, $productCostService),
+            'students' => $this->applyStudent($data, $userId),
+            'subjects' => $this->applySubject($data),
+            'sections' => $this->applySection($data),
             default => null,
         };
     }
 
-    private function applyCategory(array $data, int $userId): void
+    private function applyStudent(array $data, int $userId): void
     {
-        $category = Category::firstOrNew(['category_code' => $data['category_code']]);
-        $category->fill([
-            'category_name' => $data['category_name'],
-            'status' => $this->normalizeStatus($data['status'] ?? '', Category::STATUS_ACTIVE),
-            'remarks' => $data['remarks'] ?? null,
-            'updated_by' => $userId,
-        ]);
-
-        if (! $category->exists) {
-            $category->created_by = $userId;
-        }
-
-        $category->save();
-    }
-
-    private function applyProduct(array $data, int $userId): void
-    {
-        $category = Category::where('category_code', $data['category_code'])->firstOrFail();
-        $product = Product::firstOrNew(['product_code' => $data['product_code']]);
-        $product->fill([
-            'barcode' => $data['barcode'] ?: null,
-            'product_name' => $data['product_name'],
-            'category_id' => $category->id,
-            'uom' => $data['uom'],
-            'selling_price' => $data['selling_price'],
-            'current_cost' => $data['current_cost'] === '' ? ($product->current_cost ?? 0) : $data['current_cost'],
-            'status' => $this->normalizeStatus($data['status'] ?? '', Product::STATUS_ACTIVE),
-            'updated_by' => $userId,
-        ]);
-
-        if (! $product->exists) {
-            $product->created_by = $userId;
-        }
-
-        $product->save();
-    }
-
-    private function applyProductCost(array $data, int $userId, ProductCostService $productCostService): void
-    {
-        $product = Product::where('product_code', $data['product_code'])->firstOrFail();
-
-        $productCostService->createCost($product, [
-            'cost' => $data['cost'],
-            'effective_date' => $data['effective_date'],
-            'remarks' => $data['remarks'] ?? null,
+        $student = Student::create([
+            'student_no' => strtoupper($data['student_no']),
+            'first_name' => $data['first_name'],
+            'middle_name' => $data['middle_name'] ?: null,
+            'last_name' => $data['last_name'],
+            'suffix' => $data['suffix'] ?: null,
+            'birth_date' => $data['birth_date'],
+            'sex' => $this->normalizeSex($data['sex']),
+            'civil_status' => $data['civil_status'] ?: null,
+            'nationality' => $data['nationality'] ?: null,
+            'religion' => $data['religion'] ?: null,
+            'student_type' => $this->normalizeStudentType($data['student_type'] ?? ''),
+            'status' => $this->normalizeStudentStatus($data['status'] ?? ''),
             'created_by' => $userId,
+            'updated_by' => $userId,
+        ]);
+
+        if (($data['mobile_no'] ?? '') !== '' || ($data['email'] ?? '') !== '') {
+            StudentContact::create([
+                'student_id' => $student->id,
+                'mobile_no' => $data['mobile_no'] ?: null,
+                'email' => $data['email'] ?: null,
+                'is_primary' => true,
+            ]);
+        }
+
+        if (($data['address_line'] ?? '') !== '') {
+            StudentAddress::create([
+                'student_id' => $student->id,
+                'address_type' => 'Home',
+                'address_line' => $data['address_line'],
+                'city' => $data['city'] ?: null,
+                'province' => $data['province'] ?: null,
+            ]);
+        }
+
+        if (($data['guardian_name'] ?? '') !== '') {
+            Guardian::create([
+                'student_id' => $student->id,
+                'guardian_type' => $data['guardian_type'] ?: 'Guardian',
+                'full_name' => $data['guardian_name'],
+                'relationship' => $data['guardian_relationship'] ?: null,
+                'contact_no' => $data['guardian_contact_no'] ?: null,
+                'email' => $data['guardian_email'] ?: null,
+                'is_portal_allowed' => false,
+            ]);
+        }
+    }
+
+    private function applySubject(array $data): void
+    {
+        Subject::create([
+            'subject_code' => strtoupper($data['subject_code']),
+            'subject_name' => $data['subject_name'],
+            'description' => $data['description'] ?: null,
+            'units' => $data['units'],
+            'subject_type' => $data['subject_type'] ?: 'Lecture',
+            'status' => $this->normalizeStatus($data['status'] ?? ''),
         ]);
     }
 
-    private function normalizeStatus(string $status, string $default): ?string
+    private function applySection(array $data): void
+    {
+        $program = Program::where('program_code', $data['program_code'])->firstOrFail();
+
+        Section::create([
+            'program_id' => $program->id,
+            'section_code' => strtoupper($data['section_code']),
+            'section_name' => $data['section_name'],
+            'year_level' => $data['year_level'] ?: null,
+            'capacity' => $data['capacity'] === '' ? 0 : (int) $data['capacity'],
+            'status' => $this->normalizeStatus($data['status'] ?? ''),
+        ]);
+    }
+
+    private function normalizeStatus(string $status): ?string
     {
         $value = strtolower(trim($status));
 
         if ($value === '') {
-            return $default;
+            return 'Active';
         }
 
         return match ($value) {
-            strtolower(Category::STATUS_ACTIVE) => Category::STATUS_ACTIVE,
-            strtolower(Category::STATUS_INACTIVE) => Category::STATUS_INACTIVE,
+            'active' => 'Active',
+            'inactive' => 'Inactive',
+            default => null,
+        };
+    }
+
+    private function normalizeStudentStatus(string $status): ?string
+    {
+        $value = strtolower(trim($status));
+
+        if ($value === '') {
+            return 'Active';
+        }
+
+        return match ($value) {
+            'active' => 'Active',
+            'inactive' => 'Inactive',
+            'dropped' => 'Dropped',
+            'transferred' => 'Transferred',
+            'graduated' => 'Graduated',
+            default => null,
+        };
+    }
+
+    private function normalizeStudentType(string $type): ?string
+    {
+        $value = strtolower(trim($type));
+
+        if ($value === '') {
+            return 'New';
+        }
+
+        return match ($value) {
+            'new' => 'New',
+            'transferee' => 'Transferee',
+            'continuing' => 'Continuing',
+            'returnee' => 'Returnee',
+            default => null,
+        };
+    }
+
+    private function normalizeSex(string $sex): ?string
+    {
+        $value = strtolower(trim($sex));
+
+        return match ($value) {
+            'm', 'male' => 'Male',
+            'f', 'female' => 'Female',
             default => null,
         };
     }
@@ -373,36 +503,36 @@ class MasterFileImportController extends Controller
     {
         return [
             [
-                'key' => 'categories',
-                'label' => 'Categories',
-                'description' => 'Create or update category master records by category code.',
-                'headers' => ['category_code', 'category_name', 'status', 'remarks'],
-                'sample_filename' => 'storewise_category_import_sample.csv',
+                'key' => 'students',
+                'label' => 'Students',
+                'description' => 'Create student master records with primary contact, address, and guardian details.',
+                'headers' => ['student_no', 'first_name', 'middle_name', 'last_name', 'suffix', 'birth_date', 'sex', 'civil_status', 'nationality', 'religion', 'student_type', 'status', 'mobile_no', 'email', 'address_line', 'city', 'province', 'guardian_name', 'guardian_type', 'guardian_relationship', 'guardian_contact_no', 'guardian_email'],
+                'sample_filename' => 'astracampus_student_import_sample.csv',
                 'sample_rows' => [
-                    ['DRINKS', 'Drinks', 'Active', 'Beverage items'],
-                    ['SNACKS', 'Snacks', 'Active', 'Packaged food items'],
+                    ['2026-0001', 'Juan', 'Santos', 'Dela Cruz', '', '2008-06-15', 'Male', 'Single', 'Filipino', 'Catholic', 'New', 'Active', '09171234567', 'juan@example.com', '123 Mabini St.', 'Manila', 'Metro Manila', 'Maria Dela Cruz', 'Mother', 'Mother', '09181234567', 'maria@example.com'],
+                    ['2026-0002', 'Ana', '', 'Reyes', '', '2009-02-20', 'Female', 'Single', 'Filipino', '', 'Transferee', 'Active', '09175551234', 'ana@example.com', '456 Rizal Ave.', 'Quezon City', 'Metro Manila', 'Pedro Reyes', 'Father', 'Father', '09185551234', 'pedro@example.com'],
                 ],
             ],
             [
-                'key' => 'products',
-                'label' => 'Products',
-                'description' => 'Create or update product master records by product code.',
-                'headers' => ['product_code', 'barcode', 'product_name', 'category_code', 'uom', 'selling_price', 'current_cost', 'status'],
-                'sample_filename' => 'storewise_product_import_sample.csv',
+                'key' => 'subjects',
+                'label' => 'Subjects',
+                'description' => 'Create subject master records used by enrollment, attendance, and grades.',
+                'headers' => ['subject_code', 'subject_name', 'description', 'units', 'subject_type', 'status'],
+                'sample_filename' => 'astracampus_subject_import_sample.csv',
                 'sample_rows' => [
-                    ['0001', '101293899', 'Cobra energy drink', 'DRINKS', 'PCS', '30.00', '25.50', 'Active'],
-                    ['0002', '201293899', 'Mang Juan chicharon', 'SNACKS', 'PCS', '28.00', '20.00', 'Active'],
+                    ['MATH101', 'College Algebra', 'Fundamentals of algebra', '3.00', 'Lecture', 'Active'],
+                    ['ENG101', 'Communication Skills', 'Reading, writing, and speaking fundamentals', '3.00', 'Lecture', 'Active'],
                 ],
             ],
             [
-                'key' => 'product-costs',
-                'label' => 'Cost Overrides',
-                'description' => 'Post manual cost history or initial cost setup by product code.',
-                'headers' => ['product_code', 'cost', 'effective_date', 'remarks'],
-                'sample_filename' => 'storewise_product_cost_import_sample.csv',
+                'key' => 'sections',
+                'label' => 'Sections',
+                'description' => 'Create sections by program code for enrollment assignment.',
+                'headers' => ['section_code', 'section_name', 'program_code', 'year_level', 'capacity', 'status'],
+                'sample_filename' => 'astracampus_section_import_sample.csv',
                 'sample_rows' => [
-                    ['0001', '25.50', now()->toDateString(), 'Supplier cost update'],
-                    ['0002', '20.00', now()->toDateString(), 'Opening cost'],
+                    ['BSIT-1A', 'BSIT 1A', 'BSIT', '1st Year', '40', 'Active'],
+                    ['BSBA-1A', 'BSBA 1A', 'BSBA', '1st Year', '40', 'Active'],
                 ],
             ],
         ];

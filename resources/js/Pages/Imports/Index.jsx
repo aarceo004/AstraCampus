@@ -7,25 +7,23 @@ import { useMemo, useState } from 'react';
 
 function ImportProfileIcon({ profile }) {
     const paths = {
-        categories: (
+        students: (
             <>
-                <path d="M4 5h7v7H4V5Z" />
-                <path d="M13 5h7v7h-7V5Z" />
-                <path d="M4 14h7v5H4v-5Z" />
-                <path d="M13 14h7v5h-7v-5Z" />
+                <path d="M16 20v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" />
+                <path d="M9 10a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
+                <path d="M19 8v6m3-3h-6" />
             </>
         ),
-        products: (
+        subjects: (
             <>
-                <path d="M6 8l6-4 6 4v8l-6 4-6-4V8Z" />
-                <path d="M6 8l6 4 6-4" />
-                <path d="M12 12v8" />
+                <path d="M4 19.5V5a2 2 0 0 1 2-2h12v16H6a2 2 0 0 0-2 2" />
+                <path d="M8 7h6M8 11h8" />
             </>
         ),
-        'product-costs': (
+        sections: (
             <>
-                <path d="M12 4v16" />
-                <path d="M16 8.5c0-1.4-1.5-2.5-4-2.5s-4 1.1-4 2.5 1.5 2.3 4 2.8 4 1.4 4 2.9-1.5 2.8-4 2.8-4-1.2-4-2.8" />
+                <path d="M4 5h16v14H4V5Z" />
+                <path d="M8 9h3M8 13h8M14 9h2" />
             </>
         ),
     };
@@ -33,13 +31,13 @@ function ImportProfileIcon({ profile }) {
     return (
         <svg className="h-5 w-5" viewBox="0 0 24 24" fill="none" aria-hidden="true">
             <g stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
-                {paths[profile] ?? paths.products}
+                {paths[profile] ?? paths.students}
             </g>
         </svg>
     );
 }
 
-export default function Index({ profiles, selectedProfile, preview }) {
+export default function Index({ profiles, selectedProfile, preview, batches }) {
     const { errors = {} } = usePage().props;
     const [activeProfile, setActiveProfile] = useState(selectedProfile ?? profiles[0]?.key);
     const [applying, setApplying] = useState(false);
@@ -82,14 +80,14 @@ export default function Index({ profiles, selectedProfile, preview }) {
         <AuthenticatedLayout
             header={
                 <div>
-                    <h2 className="text-xl font-semibold leading-tight text-gray-800">Master File Import</h2>
+                    <h2 className="text-xl font-semibold leading-tight text-gray-800">Data Import</h2>
                     <p className="mt-1 text-sm text-gray-500">
-                        Select an import profile, download the sample CSV, then preview and apply validated rows.
+                        Select a profile, download the AstraCampus CSV template, preview validation, then apply clean rows.
                     </p>
                 </div>
             }
         >
-            <Head title="Master File Import" />
+            <Head title="Data Import" />
 
             <div className="py-8">
                 <div className="mx-auto max-w-7xl space-y-5 px-4 sm:px-6 lg:px-8">
@@ -232,6 +230,45 @@ export default function Index({ profiles, selectedProfile, preview }) {
                                     </table>
                                 </div>
                             )}
+                        </div>
+                    )}
+
+                    {batches?.data?.length > 0 && (
+                        <div className="rounded-md border border-gray-200 bg-white shadow-sm">
+                            <div className="border-b border-gray-100 px-5 py-4">
+                                <div className="text-sm font-bold uppercase tracking-wide text-blue-700">Import History</div>
+                                <p className="mt-1 text-sm text-gray-500">Recent previews and confirmed imports for audit tracking.</p>
+                            </div>
+                            <div className="overflow-x-auto">
+                                <table className="min-w-full divide-y divide-gray-200">
+                                    <thead className="bg-gray-50">
+                                        <tr>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-gray-500">Date</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-gray-500">Profile</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-gray-500">File</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-gray-500">Rows</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-gray-500">Status</th>
+                                            <th className="px-4 py-3 text-left text-xs font-semibold uppercase text-gray-500">By</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody className="divide-y divide-gray-100 bg-white">
+                                        {batches.data.map((batch) => (
+                                            <tr key={batch.id}>
+                                                <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-600">{new Date(batch.created_at).toLocaleString()}</td>
+                                                <td className="whitespace-nowrap px-4 py-3 text-sm font-semibold text-gray-800">{batch.profile}</td>
+                                                <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-600">{batch.filename}</td>
+                                                <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-600">{batch.valid_rows} valid / {batch.invalid_rows} error</td>
+                                                <td className="whitespace-nowrap px-4 py-3 text-sm">
+                                                    <span className={(batch.status === 'Imported' ? 'bg-green-100 text-green-700' : batch.status === 'Has Errors' ? 'bg-red-100 text-red-700' : 'bg-blue-100 text-blue-700') + ' rounded-full px-2 py-1 text-xs font-bold'}>
+                                                        {batch.status}
+                                                    </span>
+                                                </td>
+                                                <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-600">{batch.creator?.name ?? '-'}</td>
+                                            </tr>
+                                        ))}
+                                    </tbody>
+                                </table>
+                            </div>
                         </div>
                     )}
                 </div>

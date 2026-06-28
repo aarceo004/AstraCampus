@@ -16,16 +16,6 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        User::updateOrCreate(
-            ['email' => 'admin@astracampus.test'],
-            [
-                'name' => 'AstraCampus Admin',
-                'username' => 'admin',
-                'full_name' => 'AstraCampus Administrator',
-                'role' => User::ROLE_ADMIN,
-                'status' => User::STATUS_ACTIVE,
-                'password' => Hash::make('password'),
-            ],
-        );
+        $this->call(AstraCampusDemoSeeder::class);
     }
 }

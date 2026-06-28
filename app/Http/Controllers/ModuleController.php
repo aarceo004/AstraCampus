@@ -13,6 +13,7 @@ class ModuleController extends Controller
         'admissions' => ['Admissions', 'Register applicants, track requirements, and approve qualified applicants for conversion.', ['Admin', 'Registrar']],
         'enrollment' => ['Enrollment', 'Create term enrollment, validate class load, and produce the billing assessment.', ['Admin', 'Registrar']],
         'academic-setup' => ['Academic Setup', 'Maintain school years, terms, programs, subjects, sections, rooms, and faculty.', ['Admin', 'Registrar']],
+        'imports' => ['Data Import', 'Download templates, validate CSV files, and import approved master data with audit history.', ['Admin', 'Registrar']],
         'billing' => ['Billing & Payments', 'Review assessments, post payments, print receipts, and keep void audit history.', ['Admin', 'Cashier']],
         'attendance' => ['Attendance', 'Encode daily attendance for assigned class offerings.', ['Admin', 'Registrar', 'Faculty']],
         'grades' => ['Grades', 'Encode, submit, review, and reopen grades by grading period.', ['Admin', 'Registrar', 'Faculty']],

@@ -6,7 +6,7 @@ import SecondaryButton from '@/Components/SecondaryButton';
 import TextInput from '@/Components/TextInput';
 import { Head, Link, useForm } from '@inertiajs/react';
 
-export default function Form({ managedUser, roles, statuses }) {
+export default function Form({ managedUser, roles, statuses, portalOptions = { students: [], guardians: [] }, portalLink = {} }) {
     const isEditing = Boolean(managedUser);
     const { data, setData, post, put, processing, errors } = useForm({
         name: managedUser?.name ?? '',
@@ -15,6 +15,8 @@ export default function Form({ managedUser, roles, statuses }) {
         full_name: managedUser?.full_name ?? '',
         role: managedUser?.role ?? 'Cashier',
         status: managedUser?.status ?? 'Active',
+        student_id: portalLink.student_id ?? '',
+        guardian_id: portalLink.guardian_id ?? '',
         password: '',
         password_confirmation: '',
     });
@@ -106,7 +108,15 @@ export default function Form({ managedUser, roles, statuses }) {
                                 <select
                                     id="role"
                                     value={data.role}
-                                    onChange={(event) => setData('role', event.target.value)}
+                                    onChange={(event) => {
+                                        const role = event.target.value;
+                                        setData({
+                                            ...data,
+                                            role,
+                                            student_id: role === 'Student' ? data.student_id : '',
+                                            guardian_id: role === 'Parent' ? data.guardian_id : '',
+                                        });
+                                    }}
                                     className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
                                 >
                                     {roles.map((role) => (
@@ -130,6 +140,51 @@ export default function Form({ managedUser, roles, statuses }) {
                                 <InputError message={errors.status} className="mt-2" />
                             </div>
                         </div>
+
+                        {(data.role === 'Student' || data.role === 'Parent') && (
+                            <div className="rounded-md border border-blue-100 bg-blue-50/60 p-4">
+                                <div className="text-sm font-bold text-blue-900">Portal Link</div>
+                                <p className="mt-1 text-sm text-blue-700">
+                                    Link this login account to the matching student or guardian record so the portal can show live data.
+                                </p>
+
+                                {data.role === 'Student' && (
+                                    <div className="mt-4">
+                                        <InputLabel htmlFor="student_id" value="Linked Student Record" />
+                                        <select
+                                            id="student_id"
+                                            value={data.student_id}
+                                            onChange={(event) => setData('student_id', event.target.value)}
+                                            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        >
+                                            <option value="">Select student</option>
+                                            {portalOptions.students.map((student) => (
+                                                <option key={student.id} value={student.id}>{student.label}</option>
+                                            ))}
+                                        </select>
+                                        <InputError message={errors.student_id} className="mt-2" />
+                                    </div>
+                                )}
+
+                                {data.role === 'Parent' && (
+                                    <div className="mt-4">
+                                        <InputLabel htmlFor="guardian_id" value="Linked Guardian Record" />
+                                        <select
+                                            id="guardian_id"
+                                            value={data.guardian_id}
+                                            onChange={(event) => setData('guardian_id', event.target.value)}
+                                            className="mt-1 block w-full rounded-md border-gray-300 shadow-sm focus:border-indigo-500 focus:ring-indigo-500"
+                                        >
+                                            <option value="">Select guardian</option>
+                                            {portalOptions.guardians.map((guardian) => (
+                                                <option key={guardian.id} value={guardian.id}>{guardian.label}</option>
+                                            ))}
+                                        </select>
+                                        <InputError message={errors.guardian_id} className="mt-2" />
+                                    </div>
+                                )}
+                            </div>
+                        )}
 
                         <div className="grid gap-6 md:grid-cols-2">
                             <div>
