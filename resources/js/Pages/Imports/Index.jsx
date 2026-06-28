@@ -3,7 +3,7 @@ import InputError from '@/Components/InputError';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import { Head, router, useForm, usePage } from '@inertiajs/react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 
 function ImportProfileIcon({ profile }) {
     const paths = {
@@ -26,6 +26,13 @@ function ImportProfileIcon({ profile }) {
                 <path d="M8 9h3M8 13h8M14 9h2" />
             </>
         ),
+        faculty: (
+            <>
+                <path d="M12 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8Z" />
+                <path d="M4 21a8 8 0 0 1 16 0" />
+                <path d="M18 8h3m-1.5-1.5v3" />
+            </>
+        ),
     };
 
     return (
@@ -41,14 +48,29 @@ export default function Index({ profiles, selectedProfile, preview, batches }) {
     const { errors = {} } = usePage().props;
     const [activeProfile, setActiveProfile] = useState(selectedProfile ?? profiles[0]?.key);
     const [applying, setApplying] = useState(false);
+    const [previewPage, setPreviewPage] = useState(1);
+    const previewRowsPerPage = 10;
     const activeProfileConfig = useMemo(
         () => profiles.find((profile) => profile.key === activeProfile),
         [activeProfile, profiles],
     );
+    const previewPageCount = Math.max(1, Math.ceil((preview?.rows?.length ?? 0) / previewRowsPerPage));
+    const previewRows = useMemo(() => {
+        const rows = preview?.rows ?? [];
+        const start = (previewPage - 1) * previewRowsPerPage;
+
+        return rows.slice(start, start + previewRowsPerPage);
+    }, [preview?.rows, previewPage]);
+    const previewStart = preview?.rows?.length ? ((previewPage - 1) * previewRowsPerPage) + 1 : 0;
+    const previewEnd = preview?.rows?.length ? Math.min(previewPage * previewRowsPerPage, preview.rows.length) : 0;
     const { data, setData, post, processing, reset } = useForm({
         profile: activeProfile,
         file: null,
     });
+
+    useEffect(() => {
+        setPreviewPage(1);
+    }, [preview?.token]);
 
     const selectProfile = (profileKey) => {
         setActiveProfile(profileKey);
@@ -203,7 +225,7 @@ export default function Index({ profiles, selectedProfile, preview, batches }) {
                                             </tr>
                                         </thead>
                                         <tbody className="divide-y divide-gray-100 bg-white">
-                                            {preview.rows.map((row) => (
+                                            {previewRows.map((row) => (
                                                 <tr key={row.row_number} className={row.status === 'Error' ? 'bg-red-50/60' : ''}>
                                                     <td className="whitespace-nowrap px-4 py-3 text-sm text-gray-600">{row.row_number}</td>
                                                     <td className="whitespace-nowrap px-4 py-3 text-sm">
@@ -228,6 +250,30 @@ export default function Index({ profiles, selectedProfile, preview, batches }) {
                                             ))}
                                         </tbody>
                                     </table>
+                                    <div className="flex flex-col gap-3 border-t border-gray-200 px-4 py-3 text-sm text-gray-600 sm:flex-row sm:items-center sm:justify-between">
+                                        <div>
+                                            Showing {previewStart}-{previewEnd} of {preview.rows.length} preview row(s)
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <SecondaryButton
+                                                type="button"
+                                                disabled={previewPage <= 1}
+                                                onClick={() => setPreviewPage((page) => Math.max(1, page - 1))}
+                                            >
+                                                Previous
+                                            </SecondaryButton>
+                                            <span className="px-2 text-xs font-bold uppercase tracking-wide text-gray-500">
+                                                Page {previewPage} of {previewPageCount}
+                                            </span>
+                                            <SecondaryButton
+                                                type="button"
+                                                disabled={previewPage >= previewPageCount}
+                                                onClick={() => setPreviewPage((page) => Math.min(previewPageCount, page + 1))}
+                                            >
+                                                Next
+                                            </SecondaryButton>
+                                        </div>
+                                    </div>
                                 </div>
                             )}
                         </div>

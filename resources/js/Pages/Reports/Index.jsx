@@ -156,7 +156,7 @@ export default function Index({ reportTypes, report, filters, options }) {
                         <div>
                             <div className="text-sm font-bold uppercase tracking-wide text-blue-700 print:hidden">AstraCampus Report Preview</div>
                             <h1 className="text-2xl font-black text-slate-900 print:hidden">{report.title}</h1>
-                            <p className="text-sm text-slate-500 print:hidden">Showing up to 100 rows for fast review. Use Print Report after checking the result.</p>
+                            <p className="text-sm text-slate-500 print:hidden">Showing up to {report.preview_limit || 15} rows for fast review. Use Print Report after checking the result.</p>
                         </div>
                         <div className="print:hidden">
                             <SecondaryButton type="button" onClick={() => window.print()}>Print Report</SecondaryButton>

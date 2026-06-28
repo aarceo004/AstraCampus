@@ -62,7 +62,7 @@ export default function Form({ applicant, programs, nextApplicationNo }) {
             header={
                 <div>
                     <h2 className="text-xl font-semibold">{edit ? 'Edit Applicant' : 'New Applicant'}</h2>
-                    <p className="text-sm text-slate-500">Capture applicant information, photo, and submitted requirements.</p>
+                    <p className="text-sm text-slate-500">Capture applicant information before admission approval and student conversion.</p>
                 </div>
             }
         >

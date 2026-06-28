@@ -1,6 +1,7 @@
 import DangerButton from '@/Components/DangerButton';
 import InputError from '@/Components/InputError';
 import InputLabel from '@/Components/InputLabel';
+import PaginationFooter from '@/Components/PaginationFooter';
 import PrimaryButton from '@/Components/PrimaryButton';
 import SecondaryButton from '@/Components/SecondaryButton';
 import TextInput from '@/Components/TextInput';
@@ -272,16 +273,19 @@ function dataFromRecord(resource, record) {
     return data;
 }
 
-export default function Index({ activeTab, records, options }) {
+export default function Index({ activeTab, records, options, filters = {} }) {
     const [resource, setResource] = useState(activeTab);
     const [editing, setEditing] = useState(null);
+    const [search, setSearch] = useState(filters.search || '');
     const { data, setData, post, patch, processing, errors, clearErrors } = useForm(defaultsFor(activeTab));
     const activeMeta = useMemo(() => tabs.find(([key]) => key === resource), [resource]);
-    const currentRecords = records[resource] || [];
+    const currentPaginator = records[resource] || { data: [] };
+    const currentRecords = currentPaginator.data || [];
     const table = displayRows(resource, currentRecords);
 
     useEffect(() => {
         setResource(activeTab);
+        setSearch(filters.search || '');
         setEditing(null);
         setData(defaultsFor(activeTab));
         clearErrors();
@@ -289,6 +293,16 @@ export default function Index({ activeTab, records, options }) {
 
     const switchTab = (tab) => {
         router.get(route('academic-setup.index'), { tab }, { preserveScroll: true });
+    };
+
+    const searchRecords = (event) => {
+        event.preventDefault();
+        router.get(route('academic-setup.index'), { tab: resource, search }, { preserveScroll: true, preserveState: true });
+    };
+
+    const resetSearch = () => {
+        setSearch('');
+        router.get(route('academic-setup.index'), { tab: resource }, { preserveScroll: true });
     };
 
     const submit = (event) => {
@@ -373,35 +387,51 @@ export default function Index({ activeTab, records, options }) {
                     </div>
                 </form>
 
-                <div className="sw-panel overflow-x-auto">
-                    <table className="min-w-full">
-                        <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
-                            <tr>
-                                {table.headers.map((header) => <th key={header} className="p-3">{header}</th>)}
-                                <th className="p-3"></th>
-                            </tr>
-                        </thead>
-                        <tbody>
-                            {currentRecords.map((record, rowIndex) => (
-                                <tr key={record.id} className="border-t">
-                                    {table.rows[rowIndex].map((cell, cellIndex) => (
-                                        <td key={cellIndex} className="p-3 text-sm">{cell}</td>
-                                    ))}
-                                    <td className="p-3 text-right">
-                                        <div className="flex justify-end gap-2">
-                                            <SecondaryButton type="button" onClick={() => edit(record)}>Edit</SecondaryButton>
-                                            <DangerButton type="button" onClick={() => remove(record)}>Delete</DangerButton>
-                                        </div>
-                                    </td>
-                                </tr>
-                            ))}
-                            {currentRecords.length === 0 && (
+                <form onSubmit={searchRecords} className="sw-panel flex flex-col gap-3 p-4 md:flex-row">
+                    <TextInput
+                        value={search}
+                        onChange={(event) => setSearch(event.target.value)}
+                        className="w-full"
+                        placeholder={`Search ${activeMeta[1].toLowerCase()} by code, name, or status`}
+                    />
+                    <div className="flex gap-2">
+                        <PrimaryButton type="submit">Search</PrimaryButton>
+                        <SecondaryButton type="button" onClick={resetSearch}>Reset</SecondaryButton>
+                    </div>
+                </form>
+
+                <div className="sw-panel overflow-hidden">
+                    <div className="overflow-x-auto">
+                        <table className="min-w-full">
+                            <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
                                 <tr>
-                                    <td colSpan={table.headers.length + 1} className="p-8 text-center text-slate-500">No records yet for this tab.</td>
+                                    {table.headers.map((header) => <th key={header} className="p-3">{header}</th>)}
+                                    <th className="p-3"></th>
                                 </tr>
-                            )}
-                        </tbody>
-                    </table>
+                            </thead>
+                            <tbody>
+                                {currentRecords.map((record, rowIndex) => (
+                                    <tr key={record.id} className="border-t">
+                                        {table.rows[rowIndex].map((cell, cellIndex) => (
+                                            <td key={cellIndex} className="p-3 text-sm">{cell}</td>
+                                        ))}
+                                        <td className="p-3 text-right">
+                                            <div className="flex justify-end gap-2">
+                                                <SecondaryButton type="button" onClick={() => edit(record)}>Edit</SecondaryButton>
+                                                <DangerButton type="button" onClick={() => remove(record)}>Delete</DangerButton>
+                                            </div>
+                                        </td>
+                                    </tr>
+                                ))}
+                                {currentRecords.length === 0 && (
+                                    <tr>
+                                        <td colSpan={table.headers.length + 1} className="p-8 text-center text-slate-500">No records found for this tab.</td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                    <PaginationFooter paginator={currentPaginator} label={activeMeta[1].toLowerCase()} />
                 </div>
             </div>
         </AuthenticatedLayout>

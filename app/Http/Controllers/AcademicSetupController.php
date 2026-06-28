@@ -10,6 +10,8 @@ use App\Models\SchoolYear;
 use App\Models\Section;
 use App\Models\Subject;
 use App\Models\Term;
+use App\Services\SettingsService;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -31,24 +33,23 @@ class AcademicSetupController extends Controller
         'rooms' => Room::class,
     ];
 
-    public function index(Request $request): Response
+    public function index(Request $request, SettingsService $settingsService): Response
     {
         $tab = array_key_exists($request->query('tab', 'departments'), self::RESOURCES)
             ? $request->query('tab', 'departments')
             : 'departments';
+        $search = trim((string) $request->query('search', ''));
+        $records = array_fill_keys(array_keys(self::RESOURCES), ['data' => []]);
+        $records[$tab] = $this->recordsFor($tab, $search)
+            ->paginate($settingsService->rowsPerPage())
+            ->withQueryString();
 
         return Inertia::render('AcademicSetup/Index', [
             'activeTab' => $tab,
-            'records' => [
-                'departments' => Department::query()->orderBy('department_name')->get(),
-                'programs' => Program::query()->with('department')->orderBy('program_name')->get(),
-                'school-years' => SchoolYear::query()->orderByDesc('school_year')->get(),
-                'terms' => Term::query()->with('schoolYear')->orderByDesc('start_date')->get(),
-                'grading-periods' => GradingPeriod::query()->with('term.schoolYear')->orderBy('period_code')->get(),
-                'subjects' => Subject::query()->orderBy('subject_code')->get(),
-                'sections' => Section::query()->with('program')->orderBy('section_code')->get(),
-                'rooms' => Room::query()->orderBy('room_code')->get(),
+            'filters' => [
+                'search' => $search,
             ],
+            'records' => $records,
             'options' => [
                 'departments' => Department::query()->where('status', 'Active')->orderBy('department_name')->get(['id', 'department_code', 'department_name']),
                 'programs' => Program::query()->where('status', 'Active')->orderBy('program_name')->get(['id', 'program_code', 'program_name']),
@@ -181,6 +182,79 @@ class AcademicSetupController extends Controller
         };
 
         return Validator::make($request->all(), $rules)->validate();
+    }
+
+    private function recordsFor(string $resource, string $search): Builder
+    {
+        return match ($resource) {
+            'departments' => Department::query()
+                ->when($search, fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
+                    $query->where('department_code', 'like', "%{$search}%")
+                        ->orWhere('department_name', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%");
+                }))
+                ->orderBy('department_name'),
+            'programs' => Program::query()
+                ->with('department')
+                ->when($search, fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
+                    $query->where('program_code', 'like', "%{$search}%")
+                        ->orWhere('program_name', 'like', "%{$search}%")
+                        ->orWhere('level_type', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%")
+                        ->orWhereHas('department', fn (Builder $query) => $query->where('department_name', 'like', "%{$search}%"));
+                }))
+                ->orderBy('program_name'),
+            'school-years' => SchoolYear::query()
+                ->when($search, fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
+                    $query->where('school_year', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%");
+                }))
+                ->orderByDesc('school_year'),
+            'terms' => Term::query()
+                ->with('schoolYear')
+                ->when($search, fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
+                    $query->where('term_code', 'like', "%{$search}%")
+                        ->orWhere('term_name', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%")
+                        ->orWhereHas('schoolYear', fn (Builder $query) => $query->where('school_year', 'like', "%{$search}%"));
+                }))
+                ->orderByDesc('start_date'),
+            'grading-periods' => GradingPeriod::query()
+                ->with('term.schoolYear')
+                ->when($search, fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
+                    $query->where('period_code', 'like', "%{$search}%")
+                        ->orWhere('period_name', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%")
+                        ->orWhereHas('term', fn (Builder $query) => $query->where('term_name', 'like', "%{$search}%"));
+                }))
+                ->orderBy('period_code'),
+            'subjects' => Subject::query()
+                ->when($search, fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
+                    $query->where('subject_code', 'like', "%{$search}%")
+                        ->orWhere('subject_name', 'like', "%{$search}%")
+                        ->orWhere('subject_type', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%");
+                }))
+                ->orderBy('subject_code'),
+            'sections' => Section::query()
+                ->with('program')
+                ->when($search, fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
+                    $query->where('section_code', 'like', "%{$search}%")
+                        ->orWhere('section_name', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%")
+                        ->orWhereHas('program', fn (Builder $query) => $query->where('program_name', 'like', "%{$search}%"));
+                }))
+                ->orderBy('section_code'),
+            'rooms' => Room::query()
+                ->when($search, fn (Builder $query) => $query->where(function (Builder $query) use ($search): void {
+                    $query->where('room_code', 'like', "%{$search}%")
+                        ->orWhere('room_name', 'like', "%{$search}%")
+                        ->orWhere('room_type', 'like', "%{$search}%")
+                        ->orWhere('status', 'like', "%{$search}%");
+                }))
+                ->orderBy('room_code'),
+            default => abort(404),
+        };
     }
 
     private function label(string $resource): string

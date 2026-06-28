@@ -142,11 +142,8 @@ export default function Form({ managedUser, roles, statuses, portalOptions = { s
                         </div>
 
                         {(data.role === 'Student' || data.role === 'Parent') && (
-                            <div className="rounded-md border border-blue-100 bg-blue-50/60 p-4">
-                                <div className="text-sm font-bold text-blue-900">Portal Link</div>
-                                <p className="mt-1 text-sm text-blue-700">
-                                    Link this login account to the matching student or guardian record so the portal can show live data.
-                                </p>
+                            <div className="rounded-md border border-slate-200 bg-white p-4">
+                                <div className="text-sm font-bold text-slate-900">Portal Link</div>
 
                                 {data.role === 'Student' && (
                                     <div className="mt-4">

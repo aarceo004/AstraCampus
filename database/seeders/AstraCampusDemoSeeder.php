@@ -7,9 +7,11 @@ use App\Models\AttendanceDetail;
 use App\Models\AttendanceSession;
 use App\Models\BillingHeader;
 use App\Models\BillingItem;
+use App\Models\ClassSchedule;
 use App\Models\Department;
 use App\Models\EnrollmentHeader;
 use App\Models\EnrollmentSubject;
+use App\Models\Faculty;
 use App\Models\FeeType;
 use App\Models\Grade;
 use App\Models\GradeSheet;
@@ -40,6 +42,7 @@ class AstraCampusDemoSeeder extends Seeder
             $students = $this->seedStudents($users, $setup);
 
             $this->seedApplicants($users, $setup, $students);
+            $this->seedSchedules($users, $setup);
             $enrollments = $this->seedEnrollments($users, $setup, $students);
             $this->seedBilling($users, $setup, $enrollments);
             $this->seedAttendance($users, $setup, $students, $enrollments);
@@ -142,6 +145,53 @@ class AstraCampusDemoSeeder extends Seeder
             ['room_name' => 'Computer Laboratory 101', 'room_type' => 'Laboratory', 'capacity' => 35, 'status' => 'Active'],
         );
 
+        $room2 = Room::updateOrCreate(
+            ['room_code' => 'RM-201'],
+            ['room_name' => 'Lecture Room 201', 'room_type' => 'Lecture', 'capacity' => 45, 'status' => 'Active'],
+        );
+
+        $faculty = Faculty::updateOrCreate(
+            ['employee_no' => 'FAC-2026-0001'],
+            [
+                'first_name' => 'Faye',
+                'middle_name' => null,
+                'last_name' => 'Faculty',
+                'department_id' => $department->id,
+                'email' => 'faculty@astracampus.test',
+                'contact_no' => '09170001001',
+                'user_id' => User::query()->where('email', 'faculty@astracampus.test')->value('id'),
+                'status' => 'Active',
+            ],
+        );
+
+        Faculty::updateOrCreate(
+            ['employee_no' => 'FAC-2026-0002'],
+            [
+                'first_name' => 'Marco',
+                'middle_name' => null,
+                'last_name' => 'Santos',
+                'department_id' => $department->id,
+                'email' => 'marco.santos@example.test',
+                'contact_no' => '09170001002',
+                'user_id' => null,
+                'status' => 'Active',
+            ],
+        );
+
+        Faculty::updateOrCreate(
+            ['employee_no' => 'FAC-2026-0003'],
+            [
+                'first_name' => 'Lina',
+                'middle_name' => null,
+                'last_name' => 'Reyes',
+                'department_id' => $department->id,
+                'email' => 'lina.reyes@example.test',
+                'contact_no' => '09170001003',
+                'user_id' => null,
+                'status' => 'Inactive',
+            ],
+        );
+
         $subjects = collect([
             ['IT101', 'Introduction to Computing', 'Core IT fundamentals', 3],
             ['IT102', 'Computer Programming 1', 'Programming fundamentals', 3],
@@ -194,7 +244,35 @@ class AstraCampusDemoSeeder extends Seeder
             );
         }
 
-        return compact('department', 'program', 'schoolYear', 'firstTerm', 'secondTerm', 'section', 'room', 'subjects', 'periods', 'fees');
+        return compact('department', 'program', 'schoolYear', 'firstTerm', 'secondTerm', 'section', 'room', 'room2', 'faculty', 'subjects', 'periods', 'fees');
+    }
+
+    private function seedSchedules(array $users, array $setup): void
+    {
+        foreach ([
+            ['IT101', $setup['room']->id, 'Monday', '08:00', '09:30'],
+            ['IT102', $setup['room']->id, 'Wednesday', '10:00', '11:30'],
+            ['GE101', $setup['room2']->id, 'Friday', '13:00', '14:30'],
+        ] as [$subjectCode, $roomId, $day, $start, $end]) {
+            ClassSchedule::updateOrCreate(
+                [
+                    'term_id' => $setup['firstTerm']->id,
+                    'section_id' => $setup['section']->id,
+                    'subject_id' => $setup['subjects'][$subjectCode]->id,
+                    'day_of_week' => $day,
+                    'start_time' => $start,
+                ],
+                [
+                    'faculty_id' => $setup['faculty']->id,
+                    'room_id' => $roomId,
+                    'end_time' => $end,
+                    'status' => 'Active',
+                    'remarks' => 'Demo class schedule',
+                    'created_by' => $users['registrar']->id,
+                    'updated_by' => $users['registrar']->id,
+                ],
+            );
+        }
     }
 
     private function seedStudents(array $users, array $setup): array
@@ -253,24 +331,33 @@ class AstraCampusDemoSeeder extends Seeder
         $students = [];
 
         foreach ($rows as $row) {
-            $student = Student::updateOrCreate(
-                ['student_no' => $row['student_no']],
-                [
-                    'first_name' => $row['first_name'],
-                    'middle_name' => $row['middle_name'],
-                    'last_name' => $row['last_name'],
-                    'birth_date' => $row['birth_date'],
-                    'sex' => $row['sex'],
-                    'civil_status' => 'Single',
-                    'nationality' => 'Filipino',
-                    'religion' => 'Roman Catholic',
-                    'student_type' => $row['student_type'],
-                    'status' => $row['status'],
-                    'portal_user_id' => $row['portal_user_id'],
-                    'created_by' => $users['admin']->id,
-                    'updated_by' => $users['admin']->id,
-                ],
-            );
+            $student = $row['portal_user_id']
+                ? Student::query()->where('portal_user_id', $row['portal_user_id'])->first()
+                : null;
+
+            $student ??= Student::query()->where('student_no', $row['student_no'])->first();
+
+            $studentData = [
+                'student_no' => $row['student_no'],
+                'first_name' => $row['first_name'],
+                'middle_name' => $row['middle_name'],
+                'last_name' => $row['last_name'],
+                'birth_date' => $row['birth_date'],
+                'sex' => $row['sex'],
+                'civil_status' => 'Single',
+                'nationality' => 'Filipino',
+                'religion' => 'Roman Catholic',
+                'student_type' => $row['student_type'],
+                'status' => $row['status'],
+                'portal_user_id' => $row['portal_user_id'],
+                'updated_by' => $users['admin']->id,
+            ];
+
+            if ($student) {
+                $student->update($studentData);
+            } else {
+                $student = Student::create($studentData + ['created_by' => $users['admin']->id]);
+            }
 
             StudentAddress::updateOrCreate(
                 ['student_id' => $student->id, 'address_type' => 'Home'],

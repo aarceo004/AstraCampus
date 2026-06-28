@@ -41,7 +41,7 @@ export default function Index({ applicants, filters }) {
                 <div className="flex items-start justify-between gap-4">
                     <div>
                         <h2 className="text-xl font-semibold">Admissions</h2>
-                        <p className="text-sm text-slate-500">Applicants, requirements, review, and student conversion.</p>
+                        <p className="text-sm text-slate-500">Applicant-stage records before conversion to official student master files.</p>
                     </div>
                     <Link href={route('admissions.create')}>
                         <PrimaryButton>New Applicant</PrimaryButton>

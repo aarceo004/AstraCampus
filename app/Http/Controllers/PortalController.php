@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AttendanceDetail;
 use App\Models\BillingHeader;
+use App\Models\ClassSchedule;
 use App\Models\EnrollmentHeader;
 use App\Models\Grade;
 use App\Models\Student;
@@ -78,6 +79,8 @@ class PortalController extends Controller
             ->latest('enrollment_date')
             ->first();
 
+        $scheduleMap = $enrollment ? $this->scheduleMap($enrollment) : [];
+
         $billing = BillingHeader::query()
             ->where('student_id', $student->id)
             ->latest('billing_date')
@@ -132,6 +135,7 @@ class PortalController extends Controller
                     'name' => $subject->subject?->subject_name,
                     'units' => $subject->units,
                     'status' => $subject->status,
+                    'schedule' => $scheduleMap[$subject->subject_id] ?? [],
                 ])->values(),
             ] : null,
             'billing' => $billing ? [
@@ -144,6 +148,31 @@ class PortalController extends Controller
             'attendance' => $attendance,
             'grades' => $grades,
         ];
+    }
+
+    private function scheduleMap(EnrollmentHeader $enrollment): array
+    {
+        if (! $enrollment->term_id || ! $enrollment->section_id) {
+            return [];
+        }
+
+        return ClassSchedule::query()
+            ->with(['faculty', 'room'])
+            ->where('term_id', $enrollment->term_id)
+            ->where('section_id', $enrollment->section_id)
+            ->where('status', 'Active')
+            ->whereIn('subject_id', $enrollment->subjects->pluck('subject_id'))
+            ->orderByRaw("CASE day_of_week WHEN 'Monday' THEN 1 WHEN 'Tuesday' THEN 2 WHEN 'Wednesday' THEN 3 WHEN 'Thursday' THEN 4 WHEN 'Friday' THEN 5 WHEN 'Saturday' THEN 6 WHEN 'Sunday' THEN 7 ELSE 8 END")
+            ->orderBy('start_time')
+            ->get()
+            ->groupBy('subject_id')
+            ->map(fn ($schedules) => $schedules->map(fn (ClassSchedule $schedule) => [
+                'day' => $schedule->day_of_week,
+                'time' => $schedule->start_time?->format('g:i A').' - '.$schedule->end_time?->format('g:i A'),
+                'room' => $schedule->room?->room_code,
+                'faculty' => $schedule->faculty?->full_name,
+            ])->values()->all())
+            ->all();
     }
 
     private function money(mixed $amount): string

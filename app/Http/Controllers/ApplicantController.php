@@ -16,7 +16,7 @@ use Inertia\Response;
 
 class ApplicantController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, SettingsService $settingsService): Response
     {
         $search = trim((string) $request->query('search', ''));
         $status = trim((string) $request->query('status', ''));
@@ -32,7 +32,7 @@ class ApplicantController extends Controller
             }))
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->latest()
-            ->paginate(12)
+            ->paginate($settingsService->rowsPerPage())
             ->withQueryString()
             ->through(fn (Applicant $applicant) => $this->payload($applicant));
 

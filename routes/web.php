@@ -5,7 +5,9 @@ use App\Http\Controllers\AcademicSetupController;
 use App\Http\Controllers\ApplicantController;
 use App\Http\Controllers\AttendanceController;
 use App\Http\Controllers\BillingController;
+use App\Http\Controllers\ClassScheduleController;
 use App\Http\Controllers\EnrollmentController;
+use App\Http\Controllers\FacultyController;
 use App\Http\Controllers\GradeController;
 use App\Http\Controllers\MasterFileImportController;
 use App\Http\Controllers\ModuleController;
@@ -34,6 +36,8 @@ Route::middleware(['auth', 'active'])->group(function () {
         Route::delete('academic-setup/{resource}/{id}', [AcademicSetupController::class, 'destroy'])->name('academic-setup.destroy');
         Route::post('enrollment/{enrollment}/cancel', [EnrollmentController::class, 'cancel'])->name('enrollment.cancel');
         Route::resource('enrollment', EnrollmentController::class)->except(['show', 'destroy']);
+        Route::resource('faculty', FacultyController::class)->except(['show', 'destroy']);
+        Route::resource('schedules', ClassScheduleController::class)->except(['show', 'destroy']);
         Route::get('imports', [MasterFileImportController::class, 'index'])->name('imports.index');
         Route::get('imports/sample/{profile}', [MasterFileImportController::class, 'sample'])->name('imports.sample');
         Route::post('imports/preview', [MasterFileImportController::class, 'preview'])->name('imports.preview');
@@ -61,7 +65,7 @@ Route::middleware(['auth', 'active'])->group(function () {
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
 
     Route::get('/modules/{module}', [ModuleController::class, 'show'])
-        ->whereIn('module', ['students', 'admissions', 'enrollment', 'academic-setup', 'imports', 'billing', 'attendance', 'grades', 'reports'])
+        ->whereIn('module', ['students', 'admissions', 'enrollment', 'faculty', 'schedules', 'academic-setup', 'imports', 'billing', 'attendance', 'grades', 'reports'])
         ->name('modules.show');
 
     Route::middleware('role:'.User::ROLE_STUDENT)

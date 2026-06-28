@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ClassSchedule;
 use App\Models\EnrollmentHeader;
 use App\Models\Program;
 use App\Models\SchoolYear;
@@ -20,7 +21,7 @@ use Inertia\Response;
 
 class EnrollmentController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, SettingsService $settingsService): Response
     {
         $search = trim((string) $request->query('search', ''));
         $status = trim((string) $request->query('status', ''));
@@ -37,7 +38,7 @@ class EnrollmentController extends Controller
             }))
             ->when($status !== '', fn ($query) => $query->where('status', $status))
             ->latest()
-            ->paginate(12)
+            ->paginate($settingsService->rowsPerPage())
             ->withQueryString()
             ->through(fn (EnrollmentHeader $enrollment) => $this->payload($enrollment));
 
@@ -255,6 +256,8 @@ class EnrollmentController extends Controller
 
     private function payload(EnrollmentHeader $enrollment): array
     {
+        $scheduleMap = $this->scheduleMap($enrollment);
+
         return [
             'id' => $enrollment->id,
             'enrollment_no' => $enrollment->enrollment_no,
@@ -292,7 +295,33 @@ class EnrollmentController extends Controller
                 'subject_name' => $line->subject?->subject_name,
                 'units' => $line->units,
                 'status' => $line->status,
+                'schedule' => $scheduleMap[$line->subject_id] ?? [],
             ])->values()->all(),
         ];
+    }
+
+    private function scheduleMap(EnrollmentHeader $enrollment): array
+    {
+        if (! $enrollment->term_id || ! $enrollment->section_id) {
+            return [];
+        }
+
+        return ClassSchedule::query()
+            ->with(['faculty', 'room'])
+            ->where('term_id', $enrollment->term_id)
+            ->where('section_id', $enrollment->section_id)
+            ->where('status', 'Active')
+            ->whereIn('subject_id', $enrollment->subjects->pluck('subject_id'))
+            ->orderByRaw("CASE day_of_week WHEN 'Monday' THEN 1 WHEN 'Tuesday' THEN 2 WHEN 'Wednesday' THEN 3 WHEN 'Thursday' THEN 4 WHEN 'Friday' THEN 5 WHEN 'Saturday' THEN 6 WHEN 'Sunday' THEN 7 ELSE 8 END")
+            ->orderBy('start_time')
+            ->get()
+            ->groupBy('subject_id')
+            ->map(fn ($schedules) => $schedules->map(fn (ClassSchedule $schedule) => [
+                'day' => $schedule->day_of_week,
+                'time' => $schedule->start_time?->format('g:i A').' - '.$schedule->end_time?->format('g:i A'),
+                'room' => $schedule->room?->room_code,
+                'faculty' => $schedule->faculty?->full_name,
+            ])->values()->all())
+            ->all();
     }
 }

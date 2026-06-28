@@ -4,6 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Guardian;
 use App\Models\ImportBatch;
+use App\Models\Department;
+use App\Models\Faculty;
 use App\Models\Program;
 use App\Models\Section;
 use App\Models\Student;
@@ -60,7 +62,7 @@ class MasterFileImportController extends Controller
         ]);
     }
 
-    public function preview(Request $request): Response|RedirectResponse
+    public function preview(Request $request, SettingsService $settingsService): Response|RedirectResponse
     {
         $data = $request->validate([
             'profile' => ['required', 'string'],
@@ -90,7 +92,7 @@ class MasterFileImportController extends Controller
             'profiles' => $this->profiles(),
             'selectedProfile' => $data['profile'],
             'preview' => $preview,
-            'batches' => ImportBatch::query()->with('creator:id,name')->latest()->paginate(10),
+            'batches' => ImportBatch::query()->with('creator:id,name')->latest()->paginate($settingsService->rowsPerPage()),
         ]);
     }
 
@@ -241,6 +243,7 @@ class MasterFileImportController extends Controller
             'students' => $this->validateStudentRow($data, $seenKeys, $errors),
             'subjects' => $this->validateSubjectRow($data, $seenKeys, $errors),
             'sections' => $this->validateSectionRow($data, $seenKeys, $errors),
+            'faculty' => $this->validateFacultyRow($data, $seenKeys, $errors),
             default => ['Invalid import profile.'],
         };
     }
@@ -346,12 +349,48 @@ class MasterFileImportController extends Controller
         return $errors;
     }
 
+    private function validateFacultyRow(array $data, array &$seenKeys, array $errors): array
+    {
+        $employeeNo = strtoupper($data['employee_no'] ?? '');
+
+        if ($employeeNo === '') {
+            $errors[] = 'employee_no is required.';
+        } elseif (isset($seenKeys[$employeeNo])) {
+            $errors[] = 'Duplicate employee_no in file.';
+        } elseif (Faculty::where('employee_no', $employeeNo)->exists()) {
+            $errors[] = 'employee_no already exists.';
+        }
+
+        $seenKeys[$employeeNo] = true;
+
+        foreach (['first_name', 'last_name'] as $field) {
+            if (($data[$field] ?? '') === '') {
+                $errors[] = "{$field} is required.";
+            }
+        }
+
+        if (($data['department_code'] ?? '') !== '' && ! Department::where('department_code', strtoupper($data['department_code']))->exists()) {
+            $errors[] = 'department_code does not exist.';
+        }
+
+        if (($data['email'] ?? '') !== '' && ! filter_var($data['email'], FILTER_VALIDATE_EMAIL)) {
+            $errors[] = 'email must be a valid email address.';
+        }
+
+        if (! $this->normalizeStatus($data['status'] ?? '')) {
+            $errors[] = 'status must be Active or Inactive.';
+        }
+
+        return $errors;
+    }
+
     private function applyRow(string $profile, array $data, int $userId): void
     {
         match ($profile) {
             'students' => $this->applyStudent($data, $userId),
             'subjects' => $this->applySubject($data),
             'sections' => $this->applySection($data),
+            'faculty' => $this->applyFaculty($data),
             default => null,
         };
     }
@@ -429,6 +468,24 @@ class MasterFileImportController extends Controller
             'section_name' => $data['section_name'],
             'year_level' => $data['year_level'] ?: null,
             'capacity' => $data['capacity'] === '' ? 0 : (int) $data['capacity'],
+            'status' => $this->normalizeStatus($data['status'] ?? ''),
+        ]);
+    }
+
+    private function applyFaculty(array $data): void
+    {
+        $department = ($data['department_code'] ?? '') !== ''
+            ? Department::where('department_code', strtoupper($data['department_code']))->first()
+            : null;
+
+        Faculty::create([
+            'employee_no' => strtoupper($data['employee_no']),
+            'first_name' => $data['first_name'],
+            'middle_name' => $data['middle_name'] ?: null,
+            'last_name' => $data['last_name'],
+            'department_id' => $department?->id,
+            'email' => $data['email'] ?: null,
+            'contact_no' => $data['contact_no'] ?: null,
             'status' => $this->normalizeStatus($data['status'] ?? ''),
         ]);
     }
@@ -533,6 +590,17 @@ class MasterFileImportController extends Controller
                 'sample_rows' => [
                     ['BSIT-1A', 'BSIT 1A', 'BSIT', '1st Year', '40', 'Active'],
                     ['BSBA-1A', 'BSBA 1A', 'BSBA', '1st Year', '40', 'Active'],
+                ],
+            ],
+            [
+                'key' => 'faculty',
+                'label' => 'Faculty',
+                'description' => 'Create faculty master records for scheduling, attendance, and grading assignments.',
+                'headers' => ['employee_no', 'first_name', 'middle_name', 'last_name', 'department_code', 'email', 'contact_no', 'status'],
+                'sample_filename' => 'astracampus_faculty_import_sample.csv',
+                'sample_rows' => [
+                    ['FAC-2026-0101', 'Carlo', '', 'Mendoza', 'CAS', 'carlo.mendoza@example.com', '09170001101', 'Active'],
+                    ['FAC-2026-0102', 'Elaine', 'Santos', 'Cruz', 'CAS', 'elaine.cruz@example.com', '09170001102', 'Active'],
                 ],
             ],
         ];

@@ -12,6 +12,7 @@ use App\Models\Student;
 use App\Models\Subject;
 use App\Models\Term;
 use App\Models\User;
+use App\Services\SettingsService;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
@@ -28,7 +29,7 @@ class ReportController extends Controller
         'grades' => 'Grades Report',
     ];
 
-    public function index(Request $request, ?string $type = null): Response
+    public function index(Request $request, SettingsService $settingsService, ?string $type = null): Response
     {
         $allowedTypes = $this->allowedReportTypes($request->user());
         abort_if($allowedTypes === [], 403);
@@ -48,12 +49,14 @@ class ReportController extends Controller
             'date_to' => trim((string) $request->query('date_to', '')),
         ];
 
+        $previewLimit = $settingsService->rowsPerPage();
+
         $payload = match ($type) {
-            'students' => $this->studentsReport($filters),
-            'enrollment' => $this->enrollmentReport($filters),
-            'billing' => $this->billingReport($filters),
-            'attendance' => $this->attendanceReport($filters),
-            'grades' => $this->gradesReport($filters),
+            'students' => $this->studentsReport($filters, $previewLimit),
+            'enrollment' => $this->enrollmentReport($filters, $previewLimit),
+            'billing' => $this->billingReport($filters, $previewLimit),
+            'attendance' => $this->attendanceReport($filters, $previewLimit),
+            'grades' => $this->gradesReport($filters, $previewLimit),
             default => $this->overviewReport($request->user(), array_keys($allowedTypes)),
         };
 
@@ -62,6 +65,7 @@ class ReportController extends Controller
             'report' => [
                 'type' => $type,
                 'title' => self::TYPES[$type],
+                'preview_limit' => $previewLimit,
                 ...$payload,
             ],
             'filters' => $filters,
@@ -138,7 +142,7 @@ class ReportController extends Controller
         ];
     }
 
-    private function studentsReport(array $filters): array
+    private function studentsReport(array $filters, int $previewLimit): array
     {
         $query = Student::query()
             ->with('contacts')
@@ -148,7 +152,7 @@ class ReportController extends Controller
                 ->orWhere('last_name', 'like', "%{$search}%")))
             ->when($filters['status'], fn (Builder $query, string $status) => $query->where('status', $status));
 
-        $rows = (clone $query)->orderBy('last_name')->limit(100)->get()->map(fn (Student $student) => [
+        $rows = (clone $query)->orderBy('last_name')->limit($previewLimit)->get()->map(fn (Student $student) => [
             'student_no' => $student->student_no,
             'name' => trim($student->last_name.', '.$student->first_name.' '.$student->middle_name),
             'contact' => $student->contacts->firstWhere('is_primary', true)?->mobile_no ?? $student->contacts->firstWhere('is_primary', true)?->email ?? '-',
@@ -173,7 +177,7 @@ class ReportController extends Controller
         ];
     }
 
-    private function enrollmentReport(array $filters): array
+    private function enrollmentReport(array $filters, int $previewLimit): array
     {
         $query = EnrollmentHeader::query()
             ->with(['student', 'term.schoolYear', 'program', 'section'])
@@ -186,7 +190,7 @@ class ReportController extends Controller
             ->when($filters['date_from'], fn (Builder $query, string $date) => $query->whereDate('enrollment_date', '>=', $date))
             ->when($filters['date_to'], fn (Builder $query, string $date) => $query->whereDate('enrollment_date', '<=', $date));
 
-        $rows = (clone $query)->latest()->limit(100)->get()->map(fn (EnrollmentHeader $enrollment) => [
+        $rows = (clone $query)->latest()->limit($previewLimit)->get()->map(fn (EnrollmentHeader $enrollment) => [
             'enrollment_no' => $enrollment->enrollment_no,
             'student' => trim($enrollment->student?->last_name.', '.$enrollment->student?->first_name),
             'term' => ($enrollment->term?->schoolYear?->school_year ? $enrollment->term->schoolYear->school_year.' - ' : '').$enrollment->term?->term_name,
@@ -215,7 +219,7 @@ class ReportController extends Controller
         ];
     }
 
-    private function billingReport(array $filters): array
+    private function billingReport(array $filters, int $previewLimit): array
     {
         $query = BillingHeader::query()
             ->with(['student', 'enrollment.term.schoolYear'])
@@ -226,7 +230,7 @@ class ReportController extends Controller
             ->when($filters['date_from'], fn (Builder $query, string $date) => $query->whereDate('billing_date', '>=', $date))
             ->when($filters['date_to'], fn (Builder $query, string $date) => $query->whereDate('billing_date', '<=', $date));
 
-        $rows = (clone $query)->latest()->limit(100)->get()->map(fn (BillingHeader $billing) => [
+        $rows = (clone $query)->latest()->limit($previewLimit)->get()->map(fn (BillingHeader $billing) => [
             'billing_no' => $billing->billing_no,
             'student' => trim($billing->student?->last_name.', '.$billing->student?->first_name),
             'term' => ($billing->enrollment?->term?->schoolYear?->school_year ? $billing->enrollment->term->schoolYear->school_year.' - ' : '').$billing->enrollment?->term?->term_name,
@@ -255,7 +259,7 @@ class ReportController extends Controller
         ];
     }
 
-    private function attendanceReport(array $filters): array
+    private function attendanceReport(array $filters, int $previewLimit): array
     {
         $query = AttendanceSession::query()
             ->with(['term.schoolYear', 'section', 'subject', 'details'])
@@ -265,7 +269,7 @@ class ReportController extends Controller
             ->when($filters['date_from'], fn (Builder $query, string $date) => $query->whereDate('attendance_date', '>=', $date))
             ->when($filters['date_to'], fn (Builder $query, string $date) => $query->whereDate('attendance_date', '<=', $date));
 
-        $sessions = (clone $query)->latest('attendance_date')->limit(100)->get();
+        $sessions = (clone $query)->latest('attendance_date')->limit($previewLimit)->get();
         $rows = $sessions->map(fn (AttendanceSession $session) => [
             'date' => $session->attendance_date?->format('Y-m-d'),
             'term' => ($session->term?->schoolYear?->school_year ? $session->term->schoolYear->school_year.' - ' : '').$session->term?->term_name,
@@ -297,7 +301,7 @@ class ReportController extends Controller
         ];
     }
 
-    private function gradesReport(array $filters): array
+    private function gradesReport(array $filters, int $previewLimit): array
     {
         $query = GradeSheet::query()
             ->with(['term.schoolYear', 'section', 'subject', 'gradingPeriod', 'grades'])
@@ -306,7 +310,7 @@ class ReportController extends Controller
             ->when($filters['subject_id'], fn (Builder $query, string $subjectId) => $query->where('subject_id', $subjectId))
             ->when($filters['status'], fn (Builder $query, string $status) => $query->where('status', $status));
 
-        $sheets = (clone $query)->latest()->limit(100)->get();
+        $sheets = (clone $query)->latest()->limit($previewLimit)->get();
         $rows = $sheets->map(fn (GradeSheet $sheet) => [
             'term' => ($sheet->term?->schoolYear?->school_year ? $sheet->term->schoolYear->school_year.' - ' : '').$sheet->term?->term_name,
             'section' => $sheet->section?->section_code ?? '-',

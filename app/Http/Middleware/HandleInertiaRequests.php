@@ -64,6 +64,8 @@ class HandleInertiaRequests extends Middleware
             'manage_students' => $isAdmin || $isRegistrar,
             'manage_admissions' => $isAdmin || $isRegistrar,
             'manage_enrollment' => $isAdmin || $isRegistrar,
+            'manage_faculty' => $isAdmin || $isRegistrar,
+            'manage_schedules' => $isAdmin || $isRegistrar,
             'manage_academics' => $isAdmin || $isRegistrar,
             'manage_imports' => $isAdmin || $isRegistrar,
             'manage_billing' => $isAdmin || $isCashier,

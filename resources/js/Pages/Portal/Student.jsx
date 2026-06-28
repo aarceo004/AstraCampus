@@ -52,7 +52,10 @@ export default function Student({ account, student, cards }) {
                             </section>
 
                             <section className="sw-panel overflow-hidden">
-                                <Table title="Class Schedule" columns={['Code', 'Subject', 'Units', 'Status']} rows={(student.enrollment?.subjects ?? []).map((subject) => [subject.code, subject.name, subject.units, subject.status])} />
+                                <Table title="Class Schedule" columns={['Code', 'Subject', 'Units', 'Day', 'Time', 'Room', 'Faculty', 'Status']} rows={(student.enrollment?.subjects ?? []).map((subject) => {
+                                    const schedule = subject.schedule?.[0] || {};
+                                    return [subject.code, subject.name, subject.units, schedule.day ?? '-', schedule.time ?? '-', schedule.room ?? '-', schedule.faculty ?? '-', subject.status];
+                                })} />
                             </section>
 
                             <section className="grid gap-4 lg:grid-cols-2">

@@ -78,6 +78,11 @@ class User extends Authenticatable
         return $this->hasOne(Student::class, 'portal_user_id');
     }
 
+    public function facultyProfile(): HasOne
+    {
+        return $this->hasOne(Faculty::class);
+    }
+
     public function guardianLinks(): HasMany
     {
         return $this->hasMany(Guardian::class, 'portal_user_id');

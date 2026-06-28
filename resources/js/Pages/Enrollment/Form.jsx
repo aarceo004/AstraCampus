@@ -57,6 +57,7 @@ export default function Form({ enrollment, options, nextEnrollmentNo }) {
         () => options.subjects.filter((subject) => data.subject_ids.map(String).includes(String(subject.id))),
         [data.subject_ids, options.subjects],
     );
+    const enrolledSubjects = enrollment?.subjects || [];
 
     const totalUnits = selectedSubjects.reduce((sum, subject) => sum + Number(subject.units || 0), 0).toFixed(2);
 
@@ -164,6 +165,53 @@ export default function Form({ enrollment, options, nextEnrollmentNo }) {
                         )}
                     </div>
                 </section>
+
+                {edit && (
+                    <section className="sw-panel overflow-hidden">
+                        <div className="border-b border-slate-100 p-4">
+                            <h3 className="text-base font-bold text-slate-900">Class Schedule</h3>
+                            <p className="mt-1 text-sm text-slate-500">Schedule details are pulled from the Scheduling module for this enrollment term, section, and subject load.</p>
+                        </div>
+                        <div className="overflow-x-auto">
+                            <table className="min-w-full text-sm">
+                                <thead className="bg-slate-50 text-left text-xs uppercase text-slate-500">
+                                    <tr>
+                                        <th className="px-4 py-3">Code</th>
+                                        <th className="px-4 py-3">Subject</th>
+                                        <th className="px-4 py-3">Units</th>
+                                        <th className="px-4 py-3">Day</th>
+                                        <th className="px-4 py-3">Time</th>
+                                        <th className="px-4 py-3">Room</th>
+                                        <th className="px-4 py-3">Faculty</th>
+                                        <th className="px-4 py-3">Status</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {enrolledSubjects.map((subject) => {
+                                        const schedule = subject.schedule?.[0] || {};
+                                        return (
+                                            <tr key={subject.id} className="border-t">
+                                                <td className="px-4 py-3">{subject.subject_code}</td>
+                                                <td className="px-4 py-3">{subject.subject_name}</td>
+                                                <td className="px-4 py-3">{subject.units}</td>
+                                                <td className="px-4 py-3">{schedule.day ?? '-'}</td>
+                                                <td className="px-4 py-3">{schedule.time ?? '-'}</td>
+                                                <td className="px-4 py-3">{schedule.room ?? '-'}</td>
+                                                <td className="px-4 py-3">{schedule.faculty ?? '-'}</td>
+                                                <td className="px-4 py-3">{subject.status}</td>
+                                            </tr>
+                                        );
+                                    })}
+                                    {enrolledSubjects.length === 0 && (
+                                        <tr>
+                                            <td colSpan="8" className="px-4 py-8 text-center text-slate-500">No enrolled subjects found.</td>
+                                        </tr>
+                                    )}
+                                </tbody>
+                            </table>
+                        </div>
+                    </section>
+                )}
 
                 <section className="sw-panel p-5">
                     <Field label="Remarks" error={errors.remarks}>
